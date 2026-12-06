@@ -1,0 +1,1038 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>오티비 앵글판 · Angle Pan</title>
+<meta name="description" content="Pick a camera angle on a 3D stage and get the shot name plus an English prompt for AI video. 3D로 카메라 구도를 고르면 샷 이름과 AI 영상용 영어 주문이 나와요.">
+<style>
+/* 오티비 톤(검정 바탕 + 주황 하나 + 흰 글자). 넓으면 왼쪽 무대(3D·주문·컷·도면) / 오른쪽 고르기, 좁으면 한 줄로 */
+:root{
+  --bg:#0A0A0A; --panel:#141413; --panel2:#1D1C1B; --line:#2C2B29; --fg:#F4F3F0; --sub:#A29F99; --dim:#6E6B66;
+  --accent:#FF630F; --accent-ink:#0A0A0A; --ok:#43C27B;
+  --font:Pretendard,"Pretendard Variable","Noto Sans KR","Malgun Gothic",sans-serif;
+  --mono:Consolas,"D2Coding","Noto Sans Mono",monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--fg)}
+body{font-family:var(--font);font-size:15px;line-height:1.4;word-break:keep-all;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+.top{display:flex;align-items:center;gap:10px;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.3px;display:flex;align-items:center;gap:8px}
+.brand i{width:10px;height:10px;border-radius:2px;background:var(--accent);display:inline-block}
+.top .how{color:var(--sub);font-size:13px;flex:1;min-width:180px}
+.tbtn{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
+.tbtn:hover{border-color:var(--sub)}
+.app{display:grid;gap:14px;padding-block:14px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));grid-template-columns:minmax(0,1fr)}
+@media (min-width:1080px){.app{grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr)}}
+.stage,.ctrl{display:flex;flex-direction:column;gap:12px;min-width:0}
+/* 좁은 화면(옆 창·폰): 3D 화면을 위에 붙여 두고, 주문 → 컷 → 고르기 → 도면 순서 */
+@media (max-width:1079px){
+  .app{display:flex;flex-direction:column;gap:12px}
+  .stage,.ctrl{display:contents}
+  .app .view{position:sticky;top:0;z-index:5;order:1;box-shadow:0 6px 14px rgba(0,0,0,.45)}
+  .order{order:2}.cutsbox{order:3}.ctrl .sec{order:4}.maps{order:5}
+}
+/* 3D 화면 */
+.view{position:relative;background:#1A1918;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:200px;touch-action:none;user-select:none}
+.view canvas{display:block}
+#ov{position:absolute;pointer-events:none}
+.lab{position:absolute;left:0;right:0;bottom:0;padding:26px 14px 10px;background:linear-gradient(transparent,rgba(10,10,10,.78));pointer-events:none}
+.lab .k{font-weight:800;font-size:var(--lk,18px);letter-spacing:-.3px;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.lab.slim{padding:14px 8px 6px}.lab.slim .e{display:none}
+.lab .c{display:none;font:700 11px/1.3 Consolas,monospace;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.lab.tiny .k{display:none}.lab.tiny .c{display:block}
+.lab .e{font-size:clamp(11px,1.3vw,13px);color:#E2DFD9;opacity:.9}
+.hint{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:rgba(10,10,10,.75);color:#fff;font-size:13px;padding:6px 12px;border-radius:8px;pointer-events:none;transition:opacity .6s;white-space:nowrap}
+@media (max-width:560px){
+  .hint{left:10px;transform:none;font-size:12px}.view:has(.playing:not([hidden])) .hint{display:none}}
+.err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--sub)}
+.playing{position:absolute;top:10px;right:10px;background:var(--accent);color:var(--accent-ink);font-weight:800;font-size:12px;padding:3px 8px;border-radius:6px;pointer-events:none}
+/* 주문 줄 */
+.order{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.otxt .ko{font-size:clamp(16px,2vw,20px);font-weight:800;letter-spacing:-.3px}
+.otxt .cd{font-family:var(--mono);font-size:13px;color:var(--sub);margin-top:2px}
+.otxt .cd b{color:var(--accent);font-weight:700}
+.obtns{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--panel2);border-radius:9px;padding:9px 14px;font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--sub)}
+.btn.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.main:hover{filter:brightness(1.07)}
+.btn.warn{border-color:var(--accent);color:var(--accent)}
+.btn:focus-visible,.chip:focus-visible,.seg button:focus-visible,.tbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* 컷 목록 */
+.cutsbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.cuthead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.cuthead h3{margin:0;font-size:15px}
+.cuthead .sp{flex:1}
+.cuts{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.cut{flex:none;width:150px;background:var(--panel2);border:1.5px solid var(--line);border-radius:10px;overflow:hidden;position:relative}
+.cut.on{border-color:var(--accent)}
+.cut img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#222;cursor:pointer}
+.cut .no{position:absolute;top:6px;left:6px;background:var(--accent);color:var(--accent-ink);font-weight:900;font-size:13px;min-width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;padding:0 5px}
+.cut .x{position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:6px;border:0;background:rgba(10,10,10,.7);color:#fff;font-size:14px;line-height:1}
+.cut .t{font-size:12px;padding:5px 7px 2px;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cut input{width:calc(100% - 10px);margin:0 5px 6px;background:transparent;border:0;border-bottom:1px dashed var(--line);color:var(--sub);font:inherit;font-size:12px;padding:2px 2px}
+.cut input:focus{outline:none;border-bottom-color:var(--accent);color:var(--fg)}
+.empty{color:var(--dim);font-size:13px;padding:6px 0}
+/* 도면 */
+.maps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:520px){.maps{grid-template-columns:1fr}}
+.map{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;min-width:0}
+.map h4{margin:0 0 4px;font-size:13px;color:var(--sub);font-weight:700;display:flex;gap:6px}
+.map h4 span{color:var(--dim);font-weight:500}
+.map canvas{width:100%;height:220px;display:block;touch-action:none;cursor:grab}
+/* 고르기 */
+.sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.sec h3{margin:0 0 8px;font-size:14px;display:flex;align-items:baseline;gap:8px}
+.sec h3 small{color:var(--dim);font-weight:500;font-size:12px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.row .rl{width:54px;flex:none;color:var(--sub);font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{background:transparent;border:0;padding:6px 11px;font-size:13px;color:var(--sub);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg);font-weight:800}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.chips.c5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.chips.c6{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media (max-width:420px){.chips.c5{grid-template-columns:repeat(3,minmax(0,1fr))}.chips.c6{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.chip{background:var(--panel2);border:1.5px solid var(--line);border-radius:8px;padding:7px 4px 6px;text-align:center;min-width:0}
+.chip b{display:block;font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip small{display:block;font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-top:1px}
+.chip:hover{border-color:var(--sub)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip[aria-pressed="true"] small{color:#3A1A06}
+.chip:disabled{opacity:.35;cursor:not-allowed}
+.lens{display:flex;align-items:center;gap:10px}
+.lens .num{font-family:var(--mono);font-size:22px;font-weight:700;min-width:84px;font-variant-numeric:tabular-nums}
+.lens .num small{font-size:13px;color:var(--sub)}
+input[type=range]{flex:1;accent-color:var(--accent)}
+.note{color:var(--sub);font-size:12.5px;margin-top:6px}
+textarea{width:100%;min-height:76px;resize:vertical;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--fg);font-family:var(--mono);font-size:12.5px;padding:8px}
+.codein{display:flex;gap:6px}
+.codein input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);border-radius:8px;color:var(--fg);font-family:var(--mono);font-size:12.5px;padding:7px 8px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:var(--fg);color:var(--bg);font-weight:800;padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:9;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (prefers-reduced-motion:reduce){.toast,.hint{transition:none}}
+</style></head>
+<body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<header class="top">
+  <div class="brand"><i></i>오티비 앵글판</div>
+  <div class="how">화면을 끌면 카메라가 돌아요 · 휠(두 손가락)로 가까이·멀리 · 버튼으로 바로 고르기</div>
+  <button class="tbtn" id="bCode" type="button">코드 넣기</button>
+  <button class="tbtn" id="bReset" type="button">처음으로</button>
+</header>
+
+<main class="app">
+  <section class="stage">
+    <div class="view" id="view">
+      <canvas id="gl"></canvas><canvas id="ov"></canvas>
+      <div class="lab" id="lab"><div class="k" id="labK"></div><div class="e" id="labE"></div><div class="c" id="labC"></div></div>
+      <div class="hint" id="hint">끌기 = 카메라 돌리기 · 휠 = 가까이/멀리</div>
+      <div class="playing" id="playing" hidden>움직임 미리보기</div>
+      <div class="err" id="err">3D 도구를 못 불러왔어요. 인터넷 연결을 확인한 뒤 새로고침해 주세요.</div>
+    </div>
+
+    <div class="order">
+      <div class="otxt"><div class="ko" id="oKo"></div><div class="cd" id="oCd"></div></div>
+      <div class="obtns">
+        <button class="btn main" id="bCopy" type="button">📋 주문 복사</button>
+        <button class="btn" id="bAdd" type="button">＋ 컷 담기</button>
+        <button class="btn warn" id="bOver" type="button" hidden></button>
+        <button class="btn" id="bSave" type="button">그림 저장</button>
+        <button class="btn" id="bImg" type="button">그림 복사</button>
+      </div>
+    </div>
+
+    <div class="cutsbox">
+      <div class="cuthead"><h3>컷 목록</h3><span class="sp"></span>
+        <button class="tbtn" id="bCutsCopy" type="button">목록 복사</button>
+        <button class="tbtn" id="bCutsClear" type="button">비우기</button></div>
+      <div class="cuts" id="cuts"></div>
+    </div>
+
+    <div class="maps">
+      <div class="map"><h4>탑뷰 <span>위에서 · 카메라·사람 끌기</span></h4><canvas id="top"></canvas></div>
+      <div class="map"><h4>사이드뷰 <span>옆에서 · 카메라 높이 끌기</span></h4><canvas id="side"></canvas></div>
+    </div>
+  </section>
+
+  <aside class="ctrl">
+    <div class="sec">
+      <h3>누구를</h3>
+      <div class="row"><span class="rl">인물</span><div class="seg" id="sPeople"></div><div class="seg" id="sCast"></div></div>
+      <div class="row"><span class="rl">자세</span><div class="seg" id="sPose"></div></div>
+      <div class="row" id="rLay"><span class="rl">배치</span><div class="seg" id="sLay"></div></div>
+      <div class="row" id="rFocus"><span class="rl">기준</span><div class="seg" id="sFocus"></div></div>
+    </div>
+
+    <div class="sec">
+      <h3>얼마나 크게 <small>샷 크기</small></h3>
+      <div class="chips" id="cShot"></div>
+    </div>
+
+    <div class="sec">
+      <h3>어디서 <small>앵글 · 카메라 높이</small></h3>
+      <div class="chips" id="cAngle"></div>
+      <div class="row"><span class="rl">기울기</span><input type="range" id="rRoll" min="-30" max="30" step="1" value="0" aria-label="카메라 기울기"><span id="vRoll" class="note" style="margin:0;min-width:40px">0°</span></div>
+    </div>
+
+    <div class="sec">
+      <h3>어느 쪽에서 <small>인물 방향</small></h3>
+      <div class="chips c5" id="cDir"></div>
+      <div class="row"><span class="rl">보는 쪽</span><div class="seg" id="sSide"></div></div>
+    </div>
+
+    <div class="sec" id="secTwo">
+      <h3>2인 전용</h3>
+      <div class="chips" id="cTwo"></div>
+    </div>
+
+    <div class="sec">
+      <h3>렌즈 <small>숫자가 크면 배경이 가까워 보여요</small></h3>
+      <div class="lens"><div class="num" id="vFocal">35<small>mm</small></div><input type="range" id="rFocal" min="0" max="1000" step="1" aria-label="렌즈"></div>
+      <div class="chips c6" id="cLens" style="margin-top:8px"></div>
+    </div>
+
+    <div class="sec">
+      <h3>움직임 <small>고르면 화면에서 미리 보여 줘요</small></h3>
+      <div class="chips c5" id="cMove"></div>
+    </div>
+
+    <div class="sec">
+      <h3>화면</h3>
+      <div class="row"><span class="rl">비율</span><div class="seg" id="sAspect"></div></div>
+      <div class="row"><span class="rl">보기</span><div class="seg" id="sView"></div></div>
+    </div>
+
+    <div class="sec">
+      <h3>영어 주문 <small>AI 영상 만들 때</small></h3>
+      <textarea id="tEn" readonly aria-label="영어 주문"></textarea>
+      <div class="row"><button class="btn" id="bEn" type="button">영어만 복사</button></div>
+    </div>
+
+    <div class="sec" id="secCode" hidden>
+      <h3>코드 넣기 <small>AI 도우미(Claude 등)가 준 코드를 붙이면 그 컷이 돼요</small></h3>
+      <div class="codein"><input id="iCode" placeholder="AP1.으로 시작하는 코드" aria-label="앵글판 코드"><button class="btn main" id="bCodeGo" type="button">적용</button></div>
+    </div>
+  </aside>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $ = id => document.getElementById(id);
+const DEG = Math.PI/180;
+if (typeof THREE === 'undefined') { $('err').style.display='flex'; return; }
+if (THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
+
+/* ---------- 이름표 ---------- */
+const SHOTS=[
+ {k:'ECU',ko:'익스트림 클로즈업',sk:'익스트림 CU',en:'Extreme Close-Up',p:'extreme close-up on the eyes'},
+ {k:'BCU',ko:'빅 클로즈업',sk:'빅 클로즈업',en:'Big Close-Up',p:'big close-up, the face fills the frame'},
+ {k:'CU',ko:'클로즈업',sk:'클로즈업',en:'Close-Up',p:'close-up, head and shoulders'},
+ {k:'BS',ko:'바스트샷',sk:'바스트샷',en:'Medium Close-Up',p:'medium close-up, framed from the chest up'},
+ {k:'MS',ko:'웨이스트샷',sk:'웨이스트샷',en:'Medium Shot',p:'medium shot, framed from the waist up'},
+ {k:'KS',ko:'니샷',sk:'니샷',en:'Medium Long Shot',p:'medium long shot, framed from the knees up'},
+ {k:'FS',ko:'풀샷',sk:'풀샷',en:'Full Shot',p:'full shot, head to toe'},
+ {k:'LS',ko:'롱샷',sk:'롱샷',en:'Long Shot',p:'long shot, full body with plenty of surrounding space'},
+ {k:'ELS',ko:'익스트림 롱샷',sk:'익스트림 롱샷',en:'Extreme Long Shot',p:'extreme long shot, the subject small in a vast space'}];
+const ANGLES=[
+ {k:'EYE',ko:'아이레벨',en:'Eye-Level',p:'eye-level shot'},
+ {k:'HIGH',ko:'하이앵글',en:'High Angle',p:'high-angle shot looking down'},
+ {k:'LOW',ko:'로우앵글',en:'Low Angle',p:'low-angle shot looking up'},
+ {k:'BIRD',ko:'버즈아이',en:"Bird's-Eye",p:"bird's-eye view from high above"},
+ {k:'WORM',ko:'웜즈아이',en:"Worm's-Eye",p:"worm's-eye view from the ground looking up"},
+ {k:'TOP',ko:'탑뷰',en:'Top-Down',p:'top-down overhead shot'},
+ {k:'HIP',ko:'힙레벨',en:'Hip-Level',p:'hip-level shot, camera at waist height'},
+ {k:'KNEE',ko:'니레벨',en:'Knee-Level',p:'knee-level shot'},
+ {k:'GROUND',ko:'그라운드',en:'Ground-Level',p:'ground-level shot, camera on the floor'}];
+const DIRS=[
+ {k:'F',a:0,ko:'정면',en:'Front View',p:'subject facing the camera'},
+ {k:'Q',a:45,ko:'3/4 측면',en:'3/4 View',p:'three-quarter view, subject turned 45 degrees'},
+ {k:'S',a:90,ko:'측면',en:'Profile',p:'side profile view'},
+ {k:'QB',a:135,ko:'3/4 뒤',en:'3/4 Back',p:'three-quarter back view'},
+ {k:'B',a:180,ko:'뒷모습',en:'Back View',p:'seen from behind'}];
+const MOVES=[
+ {k:'static',ko:'고정',p:'static camera'},
+ {k:'in',ko:'밀고 들어가기',p:'slow dolly in toward the subject'},
+ {k:'out',ko:'빠지기',p:'slow dolly out away from the subject'},
+ {k:'truck',ko:'옆으로 이동',p:'camera trucks sideways from left to right'},
+ {k:'arc',ko:'돌기',p:'camera arcs around the subject'},
+ {k:'up',ko:'올라가기',p:'crane shot rising up'},
+ {k:'down',ko:'내려오기',p:'crane shot descending to eye level'},
+ {k:'pan',ko:'팬',p:'slow pan to the right'},
+ {k:'tilt',ko:'틸트 업',p:'slow tilt up'},
+ {k:'zoom',ko:'줌 인',p:'slow zoom in'}];
+const LENS=[16,24,35,50,85,135];
+const SHOT_I = Object.fromEntries(SHOTS.map((s,i)=>[s.k,i]));
+const byK = (arr,k)=>arr.find(o=>o.k===k);
+
+/* ---------- 상태 ---------- */
+const DEFAULT = ()=>({v:1,people:1,c1:'f',c2:'mf',pose:'stand',lay:'face',focus:'A',aspect:'16:9',focal:35,roll:0,move:'static',
+  grid:true,safe:true,tag:true,mapsInImg:true,lock:true,cam:[0,0,0],tgt:[0,0,0],P:[{x:0,z:0,r:0},{x:0.55,z:0,r:-Math.PI/2}],
+  sel:{shot:'MS',angle:'EYE',dir:'Q',side:'L'}});
+let S = DEFAULT();
+let cls = null;           // 지금 화면을 읽은 결과(샷·앵글·방향)
+let curCut = null, dirtySinceLoad = false;
+let cuts = [];
+
+/* ---------- 3D 무대 ---------- */
+const view=$('view'), gl=$('gl'), ov=$('ov');
+const renderer = new THREE.WebGLRenderer({canvas:gl, antialias:true, preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const BG = 0xDAD7D1;
+scene.background = new THREE.Color(BG); scene.fog = new THREE.Fog(BG, 28, 75);
+const camera = new THREE.PerspectiveCamera(35, 16/9, 0.02, 500); camera.filmGauge = 36;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a948a, 0.95));
+const sun = new THREE.DirectionalLight(0xffffff, 1.55); sun.position.set(4,9,6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:1,far:30}); sun.shadow.bias=-0.0004; sun.shadow.radius=4;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xfff4ea, 0.35); fill.position.set(-5,3,4); scene.add(fill);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(600,600), new THREE.MeshStandardMaterial({color:0xD6D3CC, roughness:1}));
+floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+const grid = new THREE.GridHelper(80, 80, 0xB3AEA6, 0xC4C0B8); grid.position.y = 0.002; grid.material.transparent = true; grid.material.opacity = 0.55; scene.add(grid);
+function std(c, r){ return new THREE.MeshStandardMaterial({color:c, roughness:r==null?0.75:r}); }
+[[-3.2,-2.6,0.5,3.2,0x8E99A6],[2.9,-3.8,0.45,4.2,0xC2A57E],[-5.6,1.4,0.6,2.6,0xC2A57E],[5.2,1.0,0.5,3.6,0x7E8996],[0.7,-6.8,0.7,5.2,0x8E99A6],[-2.0,6.2,0.5,2.2,0x7E8996],[-8.5,-6,0.8,6,0x9AA2AB],[8,-7.5,0.7,4.6,0xC2A57E]]
+ .forEach(([x,z,w,h,c])=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w), std(c,0.85)); m.position.set(x,h/2,z); m.castShadow=m.receiveShadow=true; scene.add(m); });
+(()=>{ const c=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.45,1.1,32), std(0xC9AE86,0.85)); c.position.set(3.8,0.55,3.9); c.castShadow=true; scene.add(c);
+  const b=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,0.6), std(0x8E99A6,0.85)); b.position.set(-2.3,0.3,-1.2); b.castShadow=true; scene.add(b); })();
+
+/* ---------- 사람 인형 ---------- */
+const MAT = {
+  skin: std(0xE7C7AC,0.6), hair: std(0x2A211C,0.7), eye: std(0x1B1715,0.4), lip: std(0xC98579,0.6), shoe: std(0x222120,0.6), chair: std(0x6B6259,0.8),
+  f:{top:std(0x9C5A4B,0.85), pants:std(0x46494F,0.8)}, m:{top:std(0x5F6A72,0.85), pants:std(0x2B2D31,0.8)}
+};
+function sph(mat){ const m=new THREE.Mesh(new THREE.SphereGeometry(1,24,18), mat); m.castShadow=true; return m; }
+function cap(r,total,mat){ const m=new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(total-2*r,0.001), 6, 16), mat); m.castShadow=true; return m; }
+function grp(x,y,z,parent){ const g=new THREE.Group(); g.position.set(x||0,y||0,z||0); if(parent) parent.add(g); return g; }
+function makePerson(g){
+  const H = g==='f'?1.63:1.75, s = H/1.70, M = MAT[g];
+  const root = new THREE.Group(), sg = grp(0,0,0,root); sg.scale.setScalar(s);
+  const hips = grp(0,0.89,0,sg), w = g==='f'?0.93:1.07;
+  const pel = sph(M.pants); pel.scale.set(g==='f'?0.172:0.158,0.11,0.115); pel.position.y=0.05; hips.add(pel);
+  const prof=[[0.0,0],[0.124,0],[0.121,0.07],[0.128,0.17],[0.15,0.29],[0.158,0.37],[0.148,0.43],[0.11,0.48],[0.05,0.505],[0.0,0.51]].map(([r,y])=>new THREE.Vector2(r,y));
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(prof,28), M.top); torso.position.y=0.06; torso.scale.set(w,1,0.62); torso.castShadow=true; hips.add(torso);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.044,0.05,0.13,16), MAT.skin); neck.position.y=0.585; neck.castShadow=true; hips.add(neck);
+  const head = grp(0,0.695,0,hips);
+  const sk = sph(MAT.skin); sk.scale.set(0.095,0.118,0.104); head.add(sk);
+  [-1,1].forEach(sd=>{
+    const e=sph(MAT.eye); e.scale.setScalar(0.011); e.position.set(sd*0.034,0.018,0.093); head.add(e);
+    const br=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.006,0.008), MAT.hair); br.position.set(sd*0.036,0.042,0.094); br.rotation.z=-sd*0.08; head.add(br);
+    const ear=sph(MAT.skin); ear.scale.set(0.012,0.028,0.018); ear.position.set(sd*0.094,0.0,-0.005); head.add(ear);
+  });
+  const nose=sph(MAT.skin); nose.scale.set(0.014,0.024,0.02); nose.position.set(0,-0.012,0.1); head.add(nose);
+  const lip=sph(MAT.lip); lip.scale.set(0.022,0.006,0.008); lip.position.set(0,-0.05,0.092); head.add(lip);
+  // 머리카락
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(1,28,20, Math.PI/2+0.95, Math.PI*2-1.9, 0, Math.PI*(g==='f'?0.66:0.47)), MAT.hair);
+  hairBack.material.side = THREE.DoubleSide; hairBack.scale.set(0.103,0.126,0.112); hairBack.position.set(0,0.008,-0.004); hairBack.castShadow=true; head.add(hairBack);
+  const hairTop = new THREE.Mesh(new THREE.SphereGeometry(1,28,12,0,Math.PI*2,0,Math.PI*0.3), MAT.hair);
+  hairTop.scale.set(0.104,0.128,0.113); hairTop.position.set(0,0.008,-0.002); hairTop.castShadow=true; head.add(hairTop);
+  if (g==='f'){
+    const lng = cap(0.085,0.36,MAT.hair); lng.scale.set(1.08,1,0.42); lng.position.set(0,-0.15,-0.07); head.add(lng);
+    [-1,1].forEach(sd=>{ const st=cap(0.028,0.24,MAT.hair); st.position.set(sd*0.083,-0.09,0.012); head.add(st); });
+  }
+  // 팔
+  const arms={};
+  [-1,1].forEach(sd=>{
+    const sh=grp(sd*0.185*w,0.515,0,hips);
+    const ball=sph(M.top); ball.scale.setScalar(0.05); sh.add(ball);
+    const ua=cap(0.043,0.29,M.top); ua.position.y=-0.145; sh.add(ua);
+    const el=grp(0,-0.29,0,sh);
+    const fa=cap(0.036,0.25,MAT.skin); fa.position.y=-0.125; el.add(fa);
+    const wr=grp(0,-0.25,0,el); const hd=sph(MAT.skin); hd.scale.set(0.034,0.07,0.05); hd.position.y=-0.055; wr.add(hd);
+    arms[sd]={sh,el};
+  });
+  // 다리
+  const legs={};
+  [-1,1].forEach(sd=>{
+    const hj=grp(sd*0.088,0,0,hips);
+    const th=cap(0.064,0.40,M.pants); th.position.y=-0.2; hj.add(th);
+    const kn=grp(0,-0.40,0,hj);
+    const shn=cap(0.048,0.41,M.pants); shn.position.y=-0.205; kn.add(shn);
+    const an=grp(0,-0.41,0,kn);
+    const ft=cap(0.042,0.24,MAT.shoe); ft.rotation.x=Math.PI/2; ft.position.set(0,-0.035,0.05); an.add(ft);
+    legs[sd]={hj,kn,an};
+  });
+  // 위치 표시(샷 크기 읽기용)
+  const mk = {};
+  [['top',0,0.813,0],['eyes',0,0.713,0.09],['chin',0,0.578,0.05],['chest',0,0.38,0.1],['waist',0,0.13,0.1],['hip',0,0,0]]
+    .forEach(([n,x,y,z])=>{ mk[n]=grp(x,y,z,hips); });
+  mk.knee = grp(0,0,0.05,legs[1].kn); mk.feet = grp(0,-0.08,0.06,legs[1].an);
+  // 의자
+  const chair = grp(0,0,0,sg); chair.visible=false;
+  const seat=new THREE.Mesh(new THREE.BoxGeometry(0.44,0.05,0.42),MAT.chair); seat.position.set(0,0.395,-0.06); seat.castShadow=seat.receiveShadow=true; chair.add(seat);
+  const back=new THREE.Mesh(new THREE.BoxGeometry(0.44,0.42,0.04),MAT.chair); back.position.set(0,0.66,-0.26); back.castShadow=true; chair.add(back);
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>{ const l=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.37,10),MAT.chair); l.position.set(a*0.19,0.185,-0.06+b*0.18); l.castShadow=true; chair.add(l); });
+  return {g,H,root,hips,arms,legs,mk,chair};
+}
+function setPose(p, pose){
+  const sit = pose==='sit';
+  p.hips.position.y = sit?0.485:0.89; p.chair.visible = sit;
+  [-1,1].forEach(sd=>{
+    p.legs[sd].hj.rotation.set(sit?-Math.PI/2+0.04:0, 0, sit?-sd*0.04:0);
+    p.legs[sd].kn.rotation.set(sit?Math.PI/2-0.04:0,0,0);
+    p.arms[sd].sh.rotation.set(sit?-0.45:0, 0, sd*(sit?0.06:0.09));
+    p.arms[sd].el.rotation.set(sit?-0.8:-0.1,0,0);
+  });
+}
+let persons = [];
+function castList(){ return S.people===1 ? [S.c1] : S.c2.split(''); }
+function rebuildCast(){
+  persons.forEach(p=>scene.remove(p.root)); persons=[];
+  castList().forEach((g,i)=>{ const p=makePerson(g); setPose(p,S.pose); scene.add(p.root); persons.push(p); });
+  placePersons();
+}
+function placePersons(){
+  persons.forEach((p,i)=>{ const P=S.P[i]; p.root.position.set(P.x,0,P.z); p.root.rotation.y=P.r; });
+  scene.updateMatrixWorld(true);
+}
+function layoutDefault(){
+  if (S.people===1){ S.P[0]={x:0,z:0,r:0}; return; }
+  if (S.lay==='face'){ S.P[0]={x:-0.55,z:0,r:Math.PI/2}; S.P[1]={x:0.55,z:0,r:-Math.PI/2}; }
+  else { S.P[0]={x:-0.4,z:0,r:0}; S.P[1]={x:0.4,z:0,r:0}; }
+}
+
+/* ---------- 계산 도우미 ---------- */
+const V = (a)=>new THREE.Vector3(a[0],a[1],a[2]);
+const arr = (v)=>[+v.x.toFixed(3),+v.y.toFixed(3),+v.z.toFixed(3)];
+function aspectNum(){ return S.aspect==='9:16'?9/16:S.aspect==='1:1'?1:16/9; }
+function fovs(focal){ const a=aspectNum(); const fh = 36/Math.max(a,1); const v=2*Math.atan(fh/(2*focal)); const h=2*Math.atan(Math.tan(v/2)*a); return {v,h}; }
+function marks(i){ const p=persons[i], o={}; for (const k in p.mk){ o[k]=p.mk[k].getWorldPosition(new THREE.Vector3()); } return o; }
+function facing(r){ return new THREE.Vector3(Math.sin(r),0,Math.cos(r)); }
+function focusIdx(){ if (S.people===1) return [0]; if (S.focus==='A') return [0]; if (S.focus==='B') return [1]; return [0,1]; }
+function focusInfo(){
+  const idx = focusIdx(), ms = idx.map(marks);
+  const pos = new THREE.Vector3(); idx.forEach(i=>pos.add(new THREE.Vector3(S.P[i].x,0,S.P[i].z))); pos.divideScalar(idx.length);
+  const L={}; ['top','eyes','chin','chest','waist','hip','knee','feet'].forEach(k=>{ const ys=ms.map(m=>m[k].y); L[k]= (k==='top'||k==='eyes')?Math.max(...ys):Math.min(...ys); });
+  let r = S.P[idx[0]].r;
+  if (idx.length===2){ const d=Math.abs(Math.atan2(Math.sin(S.P[0].r-S.P[1].r),Math.cos(S.P[0].r-S.P[1].r))); r = d<0.6 ? S.P[0].r : 0; }
+  return {idx, ms, pos, L, r, both: idx.length===2};
+}
+function setCam(c,t,focal,roll){
+  camera.aspect = aspectNum(); camera.setFocalLength(focal);
+  camera.position.copy(c); camera.up.set(0,1,0); camera.lookAt(t); camera.rotateZ(-(roll||0)*DEG);
+  camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+}
+function inFrame(v){ const c=v.clone().applyMatrix4(camera.matrixWorldInverse); if (c.z>=-0.01) return false; const n=v.clone().project(camera); return Math.abs(n.x)<=1 && Math.abs(n.y)<=1; }
+
+/* ---------- 버튼으로 카메라 놓기 ---------- */
+// 샷마다 화면 위·아래 끝에 올 몸 높이
+function shotSpan(sh, L){
+  const H=L.top-L.feet;
+  switch(sh){
+    case 'ECU': return [L.eyes+0.04, L.eyes-0.04];
+    case 'BCU': return [L.eyes+0.065, L.chin-0.03];
+    case 'CU': return [L.top+0.04, L.chin-0.08];
+    case 'BS': return [L.top+0.06, L.chest-0.05];
+    case 'MS': return [L.top+0.08, L.waist-0.06];
+    case 'KS': return [L.top+0.1, L.knee-0.07];
+    case 'FS': return [L.top+0.12, L.feet-0.1];
+    case 'LS': { const c=L.feet+H*0.5, sp=H/0.4; return [c+sp/2, c-sp/2]; }
+    default: { const c=L.feet+H*0.5, sp=H/0.12; return [c+sp/2, c-sp/2]; }
+  }
+}
+// 연습용 카메라로 "이 자리면 위·아래 끝이 다 화면에 들어오나"를 실제로 비춰 본다
+const _cam = new THREE.PerspectiveCamera(35,16/9,0.02,500); _cam.filmGauge=36;
+function fits(ct, focal, pts){
+  _cam.aspect=aspectNum(); _cam.setFocalLength(focal); _cam.position.copy(ct.c); _cam.up.set(0,1,0); _cam.lookAt(ct.t); _cam.rotateZ(-(S.roll||0)*DEG);
+  _cam.updateProjectionMatrix(); _cam.updateMatrixWorld(true);
+  for (const v of pts){ if (v.clone().applyMatrix4(_cam.matrixWorldInverse).z>-0.02) return false; const n=v.clone().project(_cam); if (Math.abs(n.x)>1||Math.abs(n.y)>1) return false; }
+  return true;
+}
+// 가까이에서부터 물러나며 "다 들어오는 가장 가까운 자리"를 찾는다
+function searchD(fn, focal, pts, ok){
+  const N=90, lo=Math.log(0.04), hi=Math.log(400); let prev=null;
+  const good=D=>{ const ct=fn(D); return ct && (!ok||ok(ct)) && fits(ct,focal,pts); };
+  for (let i=0;i<=N;i++){ const D=Math.exp(lo+(hi-lo)*i/N);
+    if (good(D)){ let a=prev==null?D:prev, b=D; for (let k=0;k<14;k++){ const m=(a+b)/2; if (good(m)) b=m; else a=m; } return fn(b); }
+    prev=D; }
+  return null;
+}
+function place(sel, focal, opt){
+  opt=opt||{}; scene.updateMatrixWorld(true);
+  const fi=focusInfo(), L=fi.L, sp=shotSpan(sel.shot,L), top=sp[0], bot=sp[1], cy=(top+bot)/2;
+  const dir=byK(DIRS,sel.dir), az=fi.r+dir.a*DEG*(sel.side==='L'?1:-1);
+  const dirW=new THREE.Vector3(Math.sin(az),0,Math.cos(az)), perp=new THREE.Vector3(Math.cos(az),0,-Math.sin(az)), up=new THREE.Vector3(0,1,0);
+  // 얼굴 가까운 컷은 몸 가운데가 아니라 얼굴 앞쪽을 기준으로 잡는다
+  const off = fi.both?0 : (sel.shot==='ECU'||sel.shot==='BCU')?0.075 : sel.shot==='CU'?0.04 : 0;
+  const base=fi.pos.clone(); if (off) base.addScaledVector(facing(S.P[fi.idx[0]].r), off);
+  const T=new THREE.Vector3(base.x,cy,base.z);
+  const pts=[];
+  if (!fi.both) pts.push(new THREE.Vector3(base.x,top,base.z), new THREE.Vector3(base.x,bot,base.z));
+  else fi.idx.forEach(i=>{ const P=S.P[i], my=Math.min(Math.max(cy,L.feet+0.2),L.top-0.1); pts.push(new THREE.Vector3(P.x,top,P.z), new THREE.Vector3(P.x,bot,P.z),
+      new THREE.Vector3(P.x,my,P.z).addScaledVector(perp,0.3), new THREE.Vector3(P.x,my,P.z).addScaledVector(perp,-0.3)); });
+  // 카메라가 사람 몸 안으로 들어가지 않게
+  const clear = ct=>opt.noClear || S.P.slice(0,S.people).every((P,i)=>{ const pt=persons[i]?marks(i).top.y:1.8; return ct.c.y>pt+0.15 || Math.hypot(ct.c.x-P.x,ct.c.z-P.z)>=0.3; });
+  const atH = y => D=>({c:base.clone().addScaledVector(dirW,D).setY(y), t:T.clone()});
+  const onLine = el => D=>({c:T.clone().addScaledVector(dirW,D*Math.cos(el)).addScaledVector(up,D*Math.sin(el)), t:T.clone()});
+  const an=sel.angle; let r=null;
+  if (an==='EYE') r=searchD(atH(L.eyes),focal,pts,clear);
+  else if (an==='HIGH') r=searchD(onLine(30*DEG),focal,pts,clear);
+  else if (an==='BIRD') r=searchD(onLine(60*DEG),focal,pts,ct=>clear(ct)&&ct.c.y>L.top+0.12);
+  else if (an==='TOP'){ const D=Math.max((top-bot)/2/Math.tan(fovs(focal).v/2), L.top+0.3-cy); r=onLine(89.4*DEG)(D); }
+  else if (an==='LOW'){ for (const p of [22,18,14,10]){ r=searchD(onLine(-p*DEG),focal,pts,ct=>clear(ct)&&ct.c.y>=0.12); if (r) break; } if (!r) r=searchD(atH(0.12),focal,pts,clear); }
+  else if (an==='WORM'){ for (const p of [50,42,35,28,20]){ const pr=p*DEG; r=searchD(D=>{ const c=base.clone().addScaledVector(dirW,D).setY(0.08); return {c, t:c.clone().addScaledVector(dirW,-Math.cos(pr)).addScaledVector(up,Math.sin(pr))}; },focal,pts,ct=>clear(ct)&&Math.hypot(ct.c.x-base.x,ct.c.z-base.z)>=0.95); if (r) break; } if (!r) r=searchD(atH(0.08),focal,pts,clear); }
+  else if (an==='HIP') r=searchD(atH(L.hip),focal,pts,clear);
+  else if (an==='KNEE') r=searchD(atH(Math.min(L.knee,L.hip-0.2)),focal,pts,clear);
+  else r=searchD(atH(0.07),focal,pts,clear);
+  return r || {c:base.clone().addScaledVector(dirW,3).setY(L.eyes), t:T.clone()};
+}
+function applySel(){
+  scene.updateMatrixWorld(true);
+  let f=S.focal, note='';
+  // 얼굴에 22cm보다 붙어야 하는 컷이면 렌즈를 길게 바꿔 준다(가까이 붙으면 얼굴이 일그러짐)
+  if (['ECU','BCU','CU'].includes(S.sel.shot) && !(S.people===2 && S.focus==='both')){
+    const r0=place(S.sel,f,{noClear:true}), fi=focusInfo(), P=S.P[fi.idx[0]];
+    const dd=Math.hypot(Math.hypot(r0.c.x-P.x,r0.c.z-P.z), r0.c.y-fi.L.eyes);
+    if (dd<0.3 && f<200){ const nf=Math.min(200,Math.round(f*0.32/Math.max(dd,0.04))); if (nf>f){ note=`얼굴에 너무 붙어서 렌즈를 ${nf}mm로 바꿨어요`; f=nf; } }
+  }
+  const r=place(S.sel,f);
+  S.focal=f; S.cam=arr(r.c); S.tgt=arr(r.t);
+  changed('chip');
+  if (note) toast(note);
+}
+function applyOTS(over, look){ // over 사람의 어깨 너머로 look 사람을 본다
+  scene.updateMatrixWorld(true);
+  S.focus = look===0?'A':'B';
+  const O=S.P[over], f=facing(O.r), right=new THREE.Vector3(-f.z,0,f.x);
+  const mo=marks(over), ml=marks(look);
+  const c=new THREE.Vector3(O.x,0,O.z).sub(f.clone().multiplyScalar(0.55)).add(right.multiplyScalar(0.3)); c.y=mo.eyes.y+0.04;
+  const t=ml.eyes.clone(); t.y-=0.12;
+  S.focal=50; S.cam=arr(c); S.tgt=arr(t);
+  changed('ots');
+}
+function twoShot(){ S.focus='both'; S.sel.shot= (SHOT_I[S.sel.shot]<SHOT_I.KS)?'KS':S.sel.shot; applySel(); }
+
+/* ---------- 지금 화면 읽기 ---------- */
+function classify(){
+  setCam(V(S.cam),V(S.tgt),S.focal,S.roll);
+  const c=V(S.cam), t=V(S.tgt), fwd=t.clone().sub(c).normalize(), pitch=Math.asin(Math.max(-1,Math.min(1,fwd.y)))/DEG, F=fovs(S.focal);
+  const one = (i)=>{
+    const m=marks(i), vis={}; for (const k in m) vis[k]=inFrame(m[k]);
+    let shot=null;
+    const any = Object.values(vis).some(Boolean);
+    if (any){
+      const head = vis.top||vis.eyes||vis.chin;
+      if (vis.feet && (vis.top||vis.eyes)){
+        let frac = Math.abs(m.top.clone().project(camera).y - m.feet.clone().project(camera).y)/2;
+        if (Math.abs(pitch)>50){ const dist=c.distanceTo(m.waist); frac = (m.top.y-m.feet.y)/(2*dist*Math.tan(F.v/2)); }
+        shot = frac>0.55?'FS':frac>0.2?'LS':'ELS';
+      } else if (vis.knee && head) shot='KS';
+      else if (vis.waist && head) shot='MS';
+      else if (vis.chest && (vis.chin||vis.eyes)) shot='BS';
+      else if (vis.chin && vis.top) shot='CU';
+      else if (vis.chin) shot='BCU';
+      else if (vis.eyes) shot='ECU';
+      else shot='PART';
+    }
+    const P=S.P[i], hp=new THREE.Vector3(P.x,0,P.z), hd=Math.hypot(c.x-P.x,c.z-P.z);
+    const elev = Math.atan2(c.y-m.eyes.y, hd)/DEG;
+    let angle;
+    if (pitch<=-75 || elev>=75) angle='TOP';
+    else if (elev>=40) angle='BIRD';
+    else if (elev>=12) angle='HIGH';
+    else if (pitch>=45) angle='WORM';
+    else if (c.y>=m.eyes.y-0.18) angle='EYE';
+    else if (pitch>=15) angle='LOW';
+    else if (c.y>=m.chest.y) angle='EYE';
+    else if (c.y>=m.hip.y-0.15) angle='HIP';
+    else if (c.y>=0.22) angle='KNEE';
+    else angle='GROUND';
+    const f=facing(P.r), v=new THREE.Vector3(c.x-P.x,0,c.z-P.z); if (v.lengthSq()<1e-6) v.set(0,0,1); v.normalize();
+    const ang=Math.acos(Math.max(-1,Math.min(1,f.dot(v))))/DEG;
+    const dir = ang<=22.5?'F':ang<=67.5?'Q':ang<=112.5?'S':ang<=157.5?'QB':'B';
+    const left=new THREE.Vector3(f.z,0,-f.x); const side = v.dot(left)>=0?'L':'R';
+    return {shot,angle,dir,side,dist:c.distanceTo(m.eyes),vis};
+  };
+  const idx = focusIdx(), res = idx.map(one);
+  let r = res[0];
+  if (res.length===2){
+    const known=res.filter(x=>x.shot && x.shot!=='PART');
+    const wide = known.length? known.reduce((a,b)=>SHOT_I[a.shot]>=SHOT_I[b.shot]?a:b):res[0];
+    r = Object.assign({}, res[0], {shot:wide.shot});
+    if (Math.abs(Math.atan2(Math.sin(S.P[0].r-S.P[1].r),Math.cos(S.P[0].r-S.P[1].r)))>=0.6){ // 마주 볼 때 방향은 무대 앞 기준
+      const v=new THREE.Vector3(c.x-(S.P[0].x+S.P[1].x)/2,0,c.z-(S.P[0].z+S.P[1].z)/2).normalize(); const ang=Math.acos(Math.max(-1,Math.min(1,v.z)))/DEG;
+      r.dir = ang<=22.5?'F':ang<=67.5?'Q':ang<=112.5?'S':ang<=157.5?'QB':'B'; r.side = v.x>=0?'L':'R'; r.stage=true;
+    }
+  }
+  // 위나 아래에서 가파르게 볼 때는 "보이는 몸 끝"이 아니라 거리로 샷 크기를 읽는다
+  if (Math.abs(pitch)>55){
+    const fi=focusInfo(), mid=new THREE.Vector3(fi.pos.x,(fi.L.top+fi.L.feet)/2,fi.pos.z), actual=c.distanceTo(mid); let best=null, bd=1e9;
+    SHOTS.forEach(s=>{ const q=place({shot:s.k,angle:r.angle,dir:r.dir,side:r.side},S.focal,{noClear:true}); const e=Math.abs(Math.log(q.c.distanceTo(mid)/actual)); if (e<bd){ bd=e; best=s.k; } });
+    if (best) r.shot=best;
+    setCam(V(S.cam),V(S.tgt),S.focal,S.roll);
+  }
+  let ots=false;
+  if (S.people===2 && idx.length===1){ const o=1-idx[0]; const mo=marks(o); const P=S.P[o];
+    if ((inFrame(mo.top)||inFrame(mo.chest)||inFrame(mo.eyes)) && c.distanceTo(new THREE.Vector3(P.x,mo.chest.y,P.z)) < c.distanceTo(new THREE.Vector3(S.P[idx[0]].x,mo.chest.y,S.P[idx[0]].z))) ots=true; }
+  return Object.assign(r,{pitch,ots,both:idx.length===2});
+}
+
+/* ---------- 글로 만들기 ---------- */
+function castKo(){ if (S.people===1) return S.c1==='f'?'여자 1인':'남자 1인'; return {mf:'남녀 2인',ff:'여자 2인',mm:'남자 2인'}[S.c2]; }
+function castEn(){ if (S.people===1) return S.c1==='f'?'Woman':'Man'; return {mf:'Man & Woman',ff:'Two Women',mm:'Two Men'}[S.c2]; }
+function who(i){ const g=castList()[i]; return g==='f'?'woman':'man'; }
+function labels(){
+  const c=cls; if (!c) return {ko:'',en:'',code:'',prompt:''};
+  const shot=c.shot&&c.shot!=='PART'?byK(SHOTS,c.shot):null, ang=byK(ANGLES,c.angle), dir=byK(DIRS,c.dir), mv=byK(MOVES,S.move);
+  const sideKo = (c.dir==='Q'||c.dir==='S'||c.dir==='QB') ? (c.side==='L'?'(화면 왼쪽 봄)':'(화면 오른쪽 봄)') : '';
+  const dutch = Math.abs(S.roll)>=4 ? ` · 더치 ${Math.abs(S.roll)}°` : '';
+  const focusKo = S.people===2 ? (c.both?'투샷':(S.focus==='A'?'A':'B')+' 기준') : '';
+  const shotKo = shot? shot.ko : (c.shot==='PART'?'부분샷':'인물 없음');
+  const parts=[castKo()]; if (S.pose==='sit') parts.push('앉음'); if (focusKo) parts.push(focusKo);
+  parts.push(shotKo + (c.ots?'(어깨 너머)':'')); parts.push(ang.ko+dutch); parts.push(dir.ko+(c.stage?'(무대 앞)':'')+sideKo); parts.push(Math.round(S.focal)+'mm');
+  if (S.move!=='static' && mv) parts.push(mv.ko);
+  const ko = parts.join(' · ');
+  const en = [castEn(), shot?shot.en:'—', ang.en, dir.en, Math.round(S.focal)+'mm'].join(' · ');
+  const code = [shot?shot.k:'—', ang.k, dir.k+(sideKo?(c.side==='L'?'·L':'·R'):''), Math.round(S.focal)+'mm'].join(' · ');
+  // 영어 주문
+  let subj;
+  if (S.people===1) subj = `a young Korean ${who(0)}${S.pose==='sit'?' sitting on a chair':''}`;
+  else {
+    const pair = S.c2==='mf'?'a young Korean man and a young Korean woman':S.c2==='ff'?'two young Korean women':'two young Korean men';
+    const lay = S.lay==='face'?'facing each other':'side by side facing the camera';
+    subj = c.ots ? `over-the-shoulder shot from behind the ${who(1-focusIdx()[0])}, focusing on the ${who(focusIdx()[0])}` : (c.both?`two-shot of ${pair}, ${lay}`:`${pair} ${lay}, focus on the ${who(focusIdx()[0])}`);
+    if (S.pose==='sit') subj += ', both sitting on chairs';
+  }
+  const lensWord = S.focal<=20?'ultra-wide ':S.focal<=28?'wide-angle ':S.focal>=85?'telephoto ':'';
+  const bits=[subj];
+  if (shot) bits.push(shot.p);
+  bits.push(ang.p);
+  if (!c.ots && !(c.both && S.lay==='face')) bits.push(dir.p);
+  if (Math.abs(S.roll)>=4) bits.push('dutch angle, tilted horizon');
+  bits.push(`shot on a ${lensWord}${Math.round(S.focal)}mm lens`+(S.focal>=85?', compressed background, shallow depth of field':''));
+  if (S.move!=='static') bits.push(mv.p);
+  bits.push(S.aspect==='9:16'?'vertical 9:16 frame':S.aspect==='1:1'?'square 1:1 frame':'16:9 frame');
+  return {ko, en, code, prompt:bits.join(', ')};
+}
+function b64u(s){ return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function unb64u(s){ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; return decodeURIComponent(escape(atob(s))); }
+function stateCode(){
+  const o={p:S.people,c1:S.c1,c2:S.c2,po:S.pose,la:S.lay,fo:S.focus,a:S.aspect,f:+S.focal.toFixed(1),r:S.roll,m:S.move,c:S.cam,t:S.tgt,
+    s:[S.sel.shot,S.sel.angle,S.sel.dir,S.sel.side,S.lock?1:0],
+    P:S.P.slice(0,S.people).map(p=>[+p.x.toFixed(2),+p.z.toFixed(2),+p.r.toFixed(3)])};
+  return 'AP1.'+b64u(JSON.stringify(o));
+}
+function loadCode(code){
+  const m = String(code).trim().match(/AP1\.([A-Za-z0-9_-]+)/); if (!m) throw new Error('코드가 아니에요');
+  const o = JSON.parse(unb64u(m[1]));
+  Object.assign(S,{people:o.p||1,c1:o.c1||'f',c2:o.c2||'mf',pose:o.po||'stand',lay:o.la||'face',focus:o.fo||'A',aspect:o.a||'16:9',focal:o.f||35,roll:o.r||0,move:o.m||'static',cam:o.c,tgt:o.t});
+  if (!Array.isArray(o.c) || !Array.isArray(o.t)) throw new Error('카메라 정보가 없어요');
+  if (Array.isArray(o.s)){ S.sel={shot:o.s[0],angle:o.s[1],dir:o.s[2],side:o.s[3]}; S.lock=!!o.s[4]; } else S.lock=false;
+  layoutDefault(); (o.P||[]).forEach((p,i)=>{ S.P[i]={x:p[0],z:p[1],r:p[2]}; });
+  rebuildCast(); changed('load');
+}
+function orderText(n){
+  const L=labels(), c=V(S.cam), t=V(S.tgt);
+  const hd=Math.hypot(c.x-t.x,c.z-t.z);
+  return `[앵글판]${n?` ${n}번 컷`:''} ${L.ko} · ${S.aspect}\n`+
+    `카메라: 인물까지 ${c.distanceTo(t).toFixed(1)}m · 높이 ${c.y.toFixed(2)}m · 기울기 ${S.roll}°\n`+
+    `EN: ${L.prompt}\n코드: ${stateCode()}`;
+}
+
+/* ---------- 바뀔 때마다 ---------- */
+let needRender=true, animT0=0;
+// 버튼으로 놓은 컷(lock)은 고른 앵글·방향 이름을 그대로 쓰고, 손으로 옮기면 화면을 다시 읽는다
+function changed(why){
+  placePersons();
+  if (why==='chip') S.lock=true; else if (why==='free'||why==='ots') S.lock=false;
+  cls = classify();
+  if (cls && S.lock){ cls.shot=S.sel.shot; cls.angle=S.sel.angle; cls.dir=S.sel.dir; cls.side=S.sel.side; }
+  if (cls) S.sel = {shot:(cls.shot&&cls.shot!=='PART')?cls.shot:S.sel.shot, angle:cls.angle, dir:cls.dir, side:cls.side};
+  if (why==='load'){ dirtySinceLoad=false; } else if (curCut!=null) dirtySinceLoad=true;
+  animT0 = performance.now();
+  refreshUI(); drawMaps(); needRender=true; save();
+}
+function save(){ try{ localStorage.setItem('otb-angle-state-v1', stateCode()); localStorage.setItem('otb-angle-cuts-v1', JSON.stringify(cuts)); }catch(e){} }
+
+/* ---------- 움직임 ---------- */
+function moveAt(t){
+  const c=V(S.cam), g=V(S.tgt); let f=S.focal;
+  const e = t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+  const off=c.clone().sub(g), fwd=g.clone().sub(c).normalize(), right=new THREE.Vector3(-fwd.z,0,fwd.x).normalize();
+  switch(S.move){
+    case 'in': c.copy(g.clone().add(off.multiplyScalar(1-0.38*e))); break;
+    case 'out': c.copy(g.clone().add(off.multiplyScalar(1+0.6*e))); break;
+    case 'truck': { const s=right.multiplyScalar(-0.6+1.2*e); c.add(s); g.add(s); break; }
+    case 'arc': off.applyAxisAngle(new THREE.Vector3(0,1,0), 40*DEG*e); c.copy(g.clone().add(off)); break;
+    case 'up': c.y+=1.3*e; break;
+    case 'down': c.y+=1.3*(1-e); break;
+    case 'pan': { const d=g.clone().sub(c).applyAxisAngle(new THREE.Vector3(0,1,0), -25*DEG*e); g.copy(c.clone().add(d)); break; }
+    case 'tilt': { const d=g.clone().sub(c); const ax=new THREE.Vector3(-d.z,0,d.x).normalize(); d.applyAxisAngle(ax, -18*DEG*e); g.copy(c.clone().add(d)); break; }
+    case 'zoom': f=S.focal*(1+0.7*e); break;
+  }
+  return {c,g,f};
+}
+
+/* ---------- 그리기 ---------- */
+function fitView(){
+  const W=view.clientWidth, a=aspectNum();
+  const narrow=window.innerWidth<1080; /* 좁으면 화면이 위에 붙어 있으니 키를 줄여 고르는 칸이 보이게 */
+  const maxH=Math.max(200, Math.min(window.innerHeight*(narrow?0.46:0.6), 760));
+  let w=W, h=W/a; if (h>maxH){ h=maxH; w=h*a; }
+  w=Math.floor(w); h=Math.floor(h);
+  renderer.setSize(w,h,false); gl.style.width=w+'px'; gl.style.height=h+'px';
+  view.style.height=h+'px';
+  ov.width=w*2; ov.height=h*2; ov.style.width=w+'px'; ov.style.height=h+'px';
+  const lab=$('lab'); lab.style.left=((W-w)/2)+'px'; lab.style.right=((W-w)/2)+'px';
+  /* 이름표 글씨는 그림 폭에 맞춰서: 세로(9:16) 그림을 덮지 않게 */
+  lab.style.setProperty('--lk', Math.max(12, Math.min(22, w/30)).toFixed(1)+'px');
+  lab.classList.toggle('slim', w<460); lab.classList.toggle('tiny', w<300);
+  drawOverlay(); needRender=true;
+}
+function drawOverlay(){
+  const x=ov.getContext('2d'), W=ov.width, H=ov.height; x.clearRect(0,0,W,H);
+  if (S.grid){ x.strokeStyle='rgba(255,255,255,.55)'; x.lineWidth=2; x.beginPath();
+    [1,2].forEach(k=>{ x.moveTo(W*k/3,0); x.lineTo(W*k/3,H); x.moveTo(0,H*k/3); x.lineTo(W,H*k/3); }); x.stroke(); }
+  if (S.safe && S.aspect==='9:16'){ // 릴스 안전칸: 가로 230~850 / 1080, 세로 230~1440 / 1920
+    const l=W*230/1080, r=W*850/1080, t=H*230/1920, b=H*1440/1920;
+    x.fillStyle='rgba(10,10,10,.28)'; x.fillRect(0,0,W,t); x.fillRect(0,b,W,H-b); x.fillRect(0,t,l,b-t); x.fillRect(r,t,W-r,b-t);
+    x.setLineDash([10,8]); x.strokeStyle='#FF630F'; x.lineWidth=3; x.strokeRect(l,t,r-l,b-t); x.setLineDash([]);
+  }
+}
+function renderNow(){
+  let c=V(S.cam), g=V(S.tgt), f=S.focal, play=false;
+  if (S.move!=='static'){
+    const T=performance.now()-animT0, cyc=4200, run=3000, pre=500;
+    const tt=T%cyc; const t = tt<pre?0: Math.min(1,(tt-pre)/run);
+    const m=moveAt(t); c=m.c; g=m.g; f=m.f; play=true;
+  }
+  setCam(c,g,f,S.roll);
+  const dist=c.distanceTo(g); scene.fog.near=Math.max(28,dist+8); scene.fog.far=scene.fog.near+60;
+  renderer.render(scene,camera);
+  $('playing').hidden=!play;
+}
+function loop(){ if (needRender || S.move!=='static'){ renderNow(); needRender=false; } requestAnimationFrame(loop); }
+
+/* ---------- 도면 ---------- */
+const topC=$('top'), sideC=$('side');
+function canvasFit(cv){ const r=cv.getBoundingClientRect(), dpr=Math.min(window.devicePixelRatio||1,2); const w=Math.max(10,Math.round(r.width*dpr)), h=Math.max(10,Math.round(r.height*dpr)); if (cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;} return {w,h,dpr}; }
+let topX=null, sideX=null, topFreeze=null, sideFreeze=null; // 끄는 동안은 도면 배율을 멈춰서 손가락과 아이콘이 같이 움직이게
+function niceRings(R){ return [0.5,1,2,3,5,10,20,30,50].filter(v=>v<=R*0.98); }
+function drawTop(cv, opts){
+  const own = !opts; const {w,h,dpr} = own?canvasFit(cv):{w:cv.width,h:cv.height,dpr:1};
+  const x=cv.getContext('2d'); x.save(); x.clearRect(0,0,w,h);
+  x.fillStyle=own?'#141413':'#FFFFFF'; x.fillRect(0,0,w,h);
+  const ink=own?'#F4F3F0':'#1A1A1A', faint=own?'rgba(255,255,255,.12)':'rgba(0,0,0,.12)', sub=own?'#8F8B85':'#777';
+  const fi=focusInfo(), fr=own&&topFreeze, o=fr?fr.o:fi.pos, c=V(S.cam), g=V(S.tgt);
+  let R=1.2; [c,...S.P.slice(0,S.people).map(p=>new THREE.Vector3(p.x,0,p.z))].forEach(p=>{ R=Math.max(R,Math.hypot(p.x-o.x,p.z-o.z)*1.18); });
+  const half=Math.max(20*dpr, Math.min(w,h)/2-14*dpr);
+  const mpp = fr?fr.mpp:R/half, cx=w/2, cy=h/2;
+  if (fr) R=mpp*half;
+  const T=(X,Z)=>[cx+(X-o.x)/mpp, cy+(Z-o.z)/mpp];
+  x.lineWidth=1*dpr; x.strokeStyle=faint; x.fillStyle=sub; x.font=`${10*dpr}px sans-serif`; x.textAlign='center';
+  niceRings(R).forEach(v=>{ x.beginPath(); x.arc(cx,cy,v/mpp,0,Math.PI*2); x.stroke(); x.fillText(v+'m',cx,cy-v/mpp-2*dpr); });
+  x.textAlign='left'; x.fillText('무대 앞 ↓',6*dpr,h-6*dpr);
+  // 움직임 길
+  if (S.move!=='static'){ x.strokeStyle='#FF630F'; x.setLineDash([5*dpr,4*dpr]); x.lineWidth=2*dpr; x.beginPath();
+    for(let i=0;i<=20;i++){ const m=moveAt(i/20); const [px,pz]=T(m.c.x,m.c.z); i?x.lineTo(px,pz):x.moveTo(px,pz);} x.stroke(); x.setLineDash([]); }
+  // 화각
+  const F=fovs(S.focal), d0=Math.atan2(g.x-c.x,g.z-c.z), far=R*2.2;
+  x.strokeStyle=own?'rgba(255,99,15,.7)':'rgba(255,99,15,.8)'; x.lineWidth=1.2*dpr; x.setLineDash([4*dpr,3*dpr]);
+  const [ccx,ccz]=T(c.x,c.z);
+  [-1,1].forEach(sg=>{ const a=d0+sg*F.h/2; const [ex,ez]=T(c.x+Math.sin(a)*far, c.z+Math.cos(a)*far); x.beginPath(); x.moveTo(ccx,ccz); x.lineTo(ex,ez); x.stroke(); });
+  x.setLineDash([]);
+  x.strokeStyle='#FF630F'; x.lineWidth=2*dpr; const [gx,gz]=T(g.x,g.z); x.beginPath(); x.moveTo(ccx,ccz); x.lineTo(gx,gz); x.stroke();
+  // 사람
+  topX={T,mpp,o,handles:[]};
+  S.P.slice(0,S.people).forEach((p,i)=>{
+    const [px,pz]=T(p.x,p.z), rr=Math.max(8*dpr,0.24/mpp);
+    x.fillStyle=own?'#F4F3F0':'#2A2A2A'; x.beginPath(); x.arc(px,pz,rr,0,Math.PI*2); x.fill();
+    const fx=Math.sin(p.r), fz=Math.cos(p.r);
+    x.fillStyle=own?'#0A0A0A':'#FFFFFF'; x.font=`bold ${11*dpr}px sans-serif`; x.textAlign='center'; x.textBaseline='middle';
+    x.fillText(S.people===2?(i?'B':'A'):(castList()[0]==='f'?'여':'남'),px,pz+0.5*dpr);
+    const hx=px+fx*(rr+12*dpr), hz=pz+fz*(rr+12*dpr);
+    x.strokeStyle=ink; x.lineWidth=2*dpr; x.beginPath(); x.moveTo(px+fx*rr,pz+fz*rr); x.lineTo(hx,hz); x.stroke();
+    x.fillStyle='#FF630F'; x.beginPath(); x.arc(hx,hz,4.5*dpr,0,Math.PI*2); x.fill();
+    topX.handles.push({i,px,pz,rr,hx,hz});
+  });
+  x.textBaseline='alphabetic';
+  // 표적
+  x.strokeStyle='#E5483B'; x.lineWidth=1.5*dpr; x.beginPath(); x.arc(gx,gz,5*dpr,0,Math.PI*2); x.moveTo(gx-8*dpr,gz); x.lineTo(gx+8*dpr,gz); x.moveTo(gx,gz-8*dpr); x.lineTo(gx,gz+8*dpr); x.stroke();
+  // 카메라
+  x.save(); x.translate(ccx,ccz); x.rotate(-d0); x.fillStyle=ink; x.strokeStyle=own?'#0A0A0A':'#fff'; x.lineWidth=1.5*dpr;
+  x.beginPath(); x.rect(-7*dpr,-11*dpr,14*dpr,14*dpr); x.fill(); x.stroke();
+  x.beginPath(); x.moveTo(-5*dpr,3*dpr); x.lineTo(5*dpr,3*dpr); x.lineTo(8*dpr,10*dpr); x.lineTo(-8*dpr,10*dpr); x.closePath(); x.fill(); x.stroke();
+  x.restore();
+  topX.cam=[ccx,ccz];
+  x.restore();
+}
+function drawSide(cv, opts){
+  const own=!opts; const {w,h,dpr}= own?canvasFit(cv):{w:cv.width,h:cv.height,dpr:1};
+  const x=cv.getContext('2d'); x.save(); x.clearRect(0,0,w,h);
+  x.fillStyle=own?'#141413':'#FFFFFF'; x.fillRect(0,0,w,h);
+  const ink=own?'#F4F3F0':'#1A1A1A', faint=own?'rgba(255,255,255,.12)':'rgba(0,0,0,.12)', sub=own?'#8F8B85':'#777';
+  const fi=focusInfo(), o=fi.pos, c=V(S.cam), g=V(S.tgt), L=fi.L;
+  const hd=Math.hypot(c.x-o.x,c.z-o.z), gd=Math.hypot(g.x-o.x,g.z-o.z)*Math.sign(((g.x-o.x)*(c.x-o.x)+(g.z-o.z)*(c.z-o.z))||1);
+  const maxY=Math.max(L.top,c.y,g.y)+0.3, maxX=Math.max(hd,1.2)+0.4;
+  const padL=34*dpr, padR=26*dpr, padB=16*dpr, padT=10*dpr;
+  const mpp=(own&&sideFreeze)?sideFreeze.mpp:Math.max(maxX/Math.max(20,w-padL-padR), maxY/Math.max(20,h-padB-padT));
+  const px0=w-padR, py0=h-padB;
+  const T=(X,Y)=>[px0-X/mpp, py0-Y/mpp];
+  x.font=`${10*dpr}px sans-serif`; x.fillStyle=sub; x.strokeStyle=faint; x.lineWidth=1*dpr;
+  [0.5,1,2,5,10,20].filter(v=>v<maxY).forEach(v=>{ const [,yy]=T(0,v); x.beginPath(); x.moveTo(padL,yy); x.lineTo(w-6*dpr,yy); x.stroke(); x.fillText(v+'m',4*dpr,yy+3*dpr); });
+  x.strokeStyle=ink; x.lineWidth=2*dpr; x.beginPath(); x.moveTo(padL,py0); x.lineTo(w-4*dpr,py0); x.stroke();
+  // 사람 실루엣
+  const bw=0.14/mpp, [hx,hy]=T(0,L.top), [,cy2]=T(0,L.chin), [,fy]=T(0,0);
+  x.fillStyle=own?'#E9E6E0':'#2A2A2A';
+  const hr=Math.max(3*dpr,(L.top-L.chin)/2/mpp);
+  x.beginPath(); x.arc(hx,hy+hr,hr,0,Math.PI*2); x.fill();
+  x.fillRect(hx-bw/2, hy+hr*2, bw, fy-(hy+hr*2));
+  x.fillStyle=sub; x.textAlign='center'; x.fillText(S.people===2&&!fi.both?(fi.idx[0]?'B':'A'):'인물',hx,py0+12*dpr); x.textAlign='left';
+  // 화각과 표적
+  const F=fovs(S.focal), [ccx,ccy]=T(hd,c.y), [gx,gy]=T(Math.max(gd,0),g.y);
+  const a0=Math.atan2(g.y-c.y, hd-Math.max(gd,0)); const far=maxX*3;
+  x.strokeStyle='rgba(255,99,15,.75)'; x.setLineDash([4*dpr,3*dpr]); x.lineWidth=1.2*dpr;
+  [-1,1].forEach(sg=>{ const a=a0+sg*F.v/2; x.beginPath(); x.moveTo(ccx,ccy); x.lineTo(ccx+Math.cos(a)*far/mpp, ccy-Math.sin(a)*far/mpp); x.stroke(); });
+  x.setLineDash([]); x.strokeStyle='#FF630F'; x.lineWidth=2*dpr; x.beginPath(); x.moveTo(ccx,ccy); x.lineTo(gx,gy); x.stroke();
+  x.strokeStyle='#E5483B'; x.lineWidth=1.5*dpr; x.beginPath(); x.arc(gx,gy,5*dpr,0,Math.PI*2); x.moveTo(gx-8*dpr,gy); x.lineTo(gx+8*dpr,gy); x.moveTo(gx,gy-8*dpr); x.lineTo(gx,gy+8*dpr); x.stroke();
+  x.save(); x.translate(ccx,ccy); x.rotate(-a0); x.fillStyle=ink; x.strokeStyle=own?'#0A0A0A':'#fff'; x.lineWidth=1.5*dpr;
+  x.beginPath(); x.rect(-14*dpr,-6*dpr,14*dpr,12*dpr); x.fill(); x.stroke(); x.beginPath(); x.moveTo(0,-4*dpr); x.lineTo(7*dpr,-7*dpr); x.lineTo(7*dpr,7*dpr); x.lineTo(0,4*dpr); x.closePath(); x.fill(); x.stroke();
+  x.restore();
+  // 저장 그림에서는 왼쪽 위에 「사이드뷰」 제목이 들어가니, 숫자는 그 아래 줄에 쓴다
+  x.fillStyle=sub; if (!own) x.font='600 15px sans-serif';
+  x.fillText(`높이 ${c.y.toFixed(2)}m · 거리 ${hd.toFixed(1)}m`, own?padL+2*dpr:12, own?padT+8*dpr:52);
+  sideX={T,mpp,o,cam:[ccx,ccy],tgt:[gx,gy],hd};
+  x.restore();
+}
+function drawMaps(){ try{ drawTop(topC); drawSide(sideC); }catch(e){ console.warn('도면 그리기', e); } }
+
+/* ---------- 끌기 ---------- */
+function orbit(dAz,dEl){
+  const c=V(S.cam), g=V(S.tgt), v=c.clone().sub(g), r=v.length();
+  let az=Math.atan2(v.x,v.z), el=Math.asin(Math.max(-1,Math.min(1,v.y/r)));
+  az+=dAz; el=Math.max(-1.35,Math.min(1.565,el+dEl));
+  if (g.y+r*Math.sin(el)<0.03) el=Math.asin(Math.max(-1,Math.min(1,(0.03-g.y)/r)));
+  const nc=g.clone().add(new THREE.Vector3(Math.sin(az)*Math.cos(el)*r, Math.sin(el)*r, Math.cos(az)*Math.cos(el)*r));
+  S.cam=arr(nc); changed('free');
+}
+function dolly(f){
+  const c=V(S.cam), g=V(S.tgt), v=c.clone().sub(g); const r=Math.max(0.12,Math.min(60,v.length()*f));
+  const nc=g.clone().add(v.setLength(r)); if (nc.y<0.03) nc.y=0.03; S.cam=arr(nc); changed('free');
+}
+(()=>{ const pts=new Map(); let pinch0=0;
+  gl.addEventListener('pointerdown',e=>{ gl.setPointerCapture(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); hideHint(); if (pts.size===2){ const [a,b]=[...pts.values()]; pinch0=Math.hypot(a.x-b.x,a.y-b.y);} });
+  gl.addEventListener('pointermove',e=>{ if(!pts.has(e.pointerId)) return; const p=pts.get(e.pointerId), dx=e.clientX-p.x, dy=e.clientY-p.y; p.x=e.clientX; p.y=e.clientY;
+    if (pts.size===1){ orbit(-dx*0.008, dy*0.006); }
+    else if (pts.size===2){ const [a,b]=[...pts.values()]; const d=Math.hypot(a.x-b.x,a.y-b.y); if (pinch0>0){ dolly(pinch0/d); } pinch0=d; } });
+  const up=e=>{ pts.delete(e.pointerId); pinch0=0; };
+  gl.addEventListener('pointerup',up); gl.addEventListener('pointercancel',up);
+  gl.addEventListener('wheel',e=>{ e.preventDefault(); hideHint(); dolly(Math.pow(1.0015,e.deltaY)); },{passive:false});
+})();
+function mapDrag(cv, onDown, freeze){
+  let drag=null;
+  cv.addEventListener('pointerdown',e=>{ const r=cv.getBoundingClientRect(), dpr=cv.width/r.width; const mx=(e.clientX-r.left)*dpr, my=(e.clientY-r.top)*dpr; drag=onDown(mx,my,dpr); if (drag){ freeze(true); cv.setPointerCapture(e.pointerId); cv.style.cursor='grabbing'; hideHint(); } });
+  cv.addEventListener('pointermove',e=>{ if(!drag) return; const r=cv.getBoundingClientRect(), dpr=cv.width/r.width; drag((e.clientX-r.left)*dpr,(e.clientY-r.top)*dpr); });
+  const up=()=>{ if (drag){ drag=null; freeze(false); drawMaps(); } cv.style.cursor='grab'; }; cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+}
+mapDrag(topC,(mx,my,dpr)=>{
+  if (!topX) return null;
+  const inv=(px,pz)=>[topX.o.x+(px-topC.width/2)*topX.mpp, topX.o.z+(pz-topC.height/2)*topX.mpp];
+  const near=(a,b,r)=>Math.hypot(a[0]-b[0],a[1]-b[1])<=r;
+  if (near([mx,my],topX.cam,16*dpr)){ const o=topX.o.clone(), mpp=topX.mpp; return (x2,y2)=>{ const X=o.x+(x2-topC.width/2)*mpp, Z=o.z+(y2-topC.height/2)*mpp; S.cam=[+X.toFixed(3),S.cam[1],+Z.toFixed(3)]; changed('free'); }; }
+  for (const hnd of topX.handles){ if (near([mx,my],[hnd.hx,hnd.hz],10*dpr)){ return (x2,y2)=>{ const P=S.P[hnd.i]; const [X,Z]=inv(x2,y2); P.r=Math.atan2(X-P.x,Z-P.z); changed('free'); }; } }
+  for (const hnd of topX.handles){ if (near([mx,my],[hnd.px,hnd.pz],Math.max(14*dpr,hnd.rr))){ const o=topX.o.clone(), mpp=topX.mpp; const P=S.P[hnd.i]; const st=[P.x,P.z], s0=[mx,my];
+      const foc=focusIdx().includes(hnd.i); const t0=S.tgt.slice(); const n=focusIdx().length;
+      return (x2,y2)=>{ const dX=(x2-s0[0])*mpp, dZ=(y2-s0[1])*mpp; P.x=st[0]+dX; P.z=st[1]+dZ; if (foc){ S.tgt=[+(t0[0]+dX/n).toFixed(3),t0[1],+(t0[2]+dZ/n).toFixed(3)]; } changed('free'); }; } }
+  return null;
+}, on=>{ topFreeze = on&&topX ? {mpp:topX.mpp, o:topX.o.clone()} : null; });
+mapDrag(sideC,(mx,my,dpr)=>{
+  if (!sideX) return null;
+  const near=(a,r)=>Math.hypot(a[0]-mx,a[1]-my)<=r;
+  const fi=focusInfo(), o=fi.pos, c=V(S.cam), dirH=new THREE.Vector3(c.x-o.x,0,c.z-o.z); if (dirH.lengthSq()<1e-6) dirH.set(0,0,1); dirH.normalize();
+  const mpp=sideX.mpp, px0=sideC.width-26*dpr, py0=sideC.height-16*dpr;
+  if (near(sideX.cam,16*dpr)) return (x2,y2)=>{ const hd=Math.max(0.05,(px0-x2)*mpp), y=Math.max(0.03,(py0-y2)*mpp); const nc=o.clone().add(dirH.clone().multiplyScalar(hd)); S.cam=[+nc.x.toFixed(3),+y.toFixed(3),+nc.z.toFixed(3)]; changed('free'); };
+  if (near(sideX.tgt,14*dpr)) return (x2,y2)=>{ const y=Math.max(0,(py0-y2)*mpp); S.tgt=[S.tgt[0],+y.toFixed(3),S.tgt[2]]; changed('free'); };
+  return null;
+}, on=>{ sideFreeze = on&&sideX ? {mpp:sideX.mpp} : null; });
+
+/* ---------- 버튼 만들기 ---------- */
+function seg(el, items, get, set){
+  el.innerHTML=''; items.forEach(([k,label])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=label; b.dataset.k=k; b.onclick=()=>set(k); el.appendChild(b); });
+  el._sync=()=>[...el.children].forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.k===String(get()))));
+}
+function chips(el, items, onClick, small){
+  el.innerHTML=''; items.forEach(it=>{ const b=document.createElement('button'); b.type='button'; b.className='chip'; b.dataset.k=it.k; b.innerHTML=`<b>${it.label}</b>${small?`<small>${it.small||''}</small>`:''}`; b.onclick=()=>onClick(it.k); el.appendChild(b); });
+}
+function pressChips(el, k){ [...el.children].forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.k===String(k)))); }
+
+seg($('sPeople'),[['1','1인'],['2','2인']],()=>S.people,k=>{ S.people=+k; if (S.people===2){ S.focus='both'; } else S.focus='A'; layoutDefault(); rebuildCast(); buildCastSeg(); if(S.people===2 && SHOT_I[S.sel.shot]<SHOT_I.KS) S.sel.shot='KS'; applySel(); });
+function reframe(why){ if (S.lock) applySel(); else changed(why); } // 버튼으로 놓은 컷이면 새 조건에 맞춰 다시 놓고, 손으로 옮긴 컷이면 카메라는 그대로
+function buildCastSeg(){ if (S.people===1) seg($('sCast'),[['f','여자'],['m','남자']],()=>S.c1,k=>{ S.c1=k; rebuildCast(); reframe('cast'); });
+  else seg($('sCast'),[['mf','남+여'],['ff','여+여'],['mm','남+남']],()=>S.c2,k=>{ S.c2=k; rebuildCast(); reframe('cast'); }); }
+seg($('sPose'),[['stand','서기'],['sit','앉기']],()=>S.pose,k=>{ S.pose=k; persons.forEach(p=>setPose(p,k)); scene.updateMatrixWorld(true); reframe('cast'); });
+seg($('sLay'),[['face','마주 보기'],['side','나란히']],()=>S.lay,k=>{ S.lay=k; layoutDefault(); placePersons(); reframe('cast'); });
+seg($('sFocus'),[['A','A'],['B','B'],['both','둘 다']],()=>S.focus,k=>{ S.focus=k; applySel(); });
+seg($('sAspect'),[['16:9','16:9 가로'],['9:16','9:16 세로'],['1:1','1:1']],()=>S.aspect,k=>{ S.aspect=k; fitView(); reframe('aspect'); });
+seg($('sView'),[['grid','3분할'],['safe','릴스 안전칸'],['tag','이름표']],()=>null,k=>{ S[k]=!S[k]; drawOverlay(); refreshUI(); needRender=true; save(); });
+seg($('sSide'),[['L','화면 왼쪽 봄'],['R','화면 오른쪽 봄']],()=>S.sel.side,k=>{ S.sel.side=k; if (S.sel.dir==='F'||S.sel.dir==='B') S.sel.dir='Q'; applySel(); });
+chips($('cShot'),SHOTS.map(s=>({k:s.k,label:s.sk,small:s.k})),k=>{ S.sel.shot=k; applySel(); },true);
+chips($('cAngle'),ANGLES.map(a=>({k:a.k,label:a.ko,small:a.k})),k=>{ S.sel.angle=k; applySel(); },true);
+chips($('cDir'),DIRS.map(d=>({k:d.k,label:d.ko,small:d.a+'°'})),k=>{ S.sel.dir=k; applySel(); },true);
+chips($('cTwo'),[{k:'two',label:'투샷',small:'2-SHOT'},{k:'ab',label:'A 너머로 B',small:'OTS'},{k:'ba',label:'B 너머로 A',small:'OTS'}],k=>{ if(k==='two') twoShot(); else if(k==='ab') applyOTS(0,1); else applyOTS(1,0); },true);
+chips($('cLens'),LENS.map(f=>({k:String(f),label:f+'mm',small:f<=20?'초광각':f<=28?'광각':f<=50?'표준':f<=85?'인물':'망원'})),k=>setFocal(+k),true);
+chips($('cMove'),MOVES.map(m=>({k:m.k,label:m.ko})),k=>{ S.move=k; changed('move'); },false);
+const fToR=f=>Math.round(1000*Math.log(f/14)/Math.log(200/14)), rToF=r=>14*Math.pow(200/14,r/1000);
+// 렌즈를 바꿔도 샷 크기는 그대로: 카메라가 그만큼 앞뒤로 움직인다
+function setFocal(f){ f=Math.max(14,Math.min(200,f)); if (S.lock){ S.focal=f; applySel(); return; }
+  const k=f/S.focal; const c=V(S.cam), g=V(S.tgt); const nc=g.clone().add(c.clone().sub(g).multiplyScalar(k)); if (nc.y<0.03) nc.y=0.03; S.focal=f; S.cam=arr(nc); changed('focal'); }
+$('rFocal').addEventListener('input',e=>setFocal(Math.round(rToF(+e.target.value))));
+$('rRoll').addEventListener('input',e=>{ S.roll=+e.target.value; changed('roll'); });
+
+function refreshUI(){
+  ['sPeople','sCast','sPose','sLay','sFocus','sAspect','sSide'].forEach(id=>$(id)._sync&&$(id)._sync());
+  [...$('sView').children].forEach(b=>b.setAttribute('aria-pressed',String(!!S[b.dataset.k])));
+  [...$('sView').children].find(b=>b.dataset.k==='safe').disabled = S.aspect!=='9:16';
+  $('rLay').hidden = $('rFocus').hidden = $('secTwo').hidden = S.people!==2;
+  if (cls){ pressChips($('cShot'),cls.shot); pressChips($('cAngle'),cls.angle); pressChips($('cDir'),cls.dir); }
+  [...$('sSide').children].forEach(b=>b.setAttribute('aria-pressed',String(cls && cls.dir!=='F' && cls.dir!=='B' && b.dataset.k===cls.side)));
+  pressChips($('cTwo'), cls? (cls.ots ? (S.focus==='B'?'ab':'ba') : (cls.both?'two':'')) : '');
+  pressChips($('cLens'), String(LENS.find(f=>Math.abs(f-S.focal)<0.6)||''));
+  pressChips($('cMove'), S.move);
+  $('rFocal').value=fToR(S.focal); $('vFocal').innerHTML=Math.round(S.focal)+'<small>mm</small>';
+  $('rRoll').value=S.roll; $('vRoll').textContent=S.roll+'°';
+  const L=labels();
+  $('labK').textContent=L.ko; $('labE').textContent=L.en; $('labC').textContent=L.code; $('lab').hidden=!S.tag;
+  $('oKo').textContent = (curCut!=null && !dirtySinceLoad ? `${curCut}번 컷 · ` : '') + L.ko;
+  $('oCd').innerHTML = `<b>${L.code}</b> · ${S.aspect}`;
+  $('tEn').value = L.prompt;
+  const ob=$('bOver'); ob.hidden = !(curCut!=null && dirtySinceLoad); if (!ob.hidden) ob.textContent=`${curCut}번 컷에 덮어쓰기`;
+  drawOverlay();
+}
+
+/* ---------- 컷 목록 ---------- */
+function thumb(){
+  // 옆 창이 숨겨져 있으면 그림판 크기가 0이라, 그때만 잠깐 작은 크기로 찍고 되돌린다
+  const hidden = !gl.width || !gl.height, size = hidden ? renderer.getSize(new THREE.Vector2()) : null;
+  if (hidden){ const a=aspectNum(); renderer.setSize(a>=1?640:360, Math.round((a>=1?640:360)/a), false); }
+  setCam(V(S.cam),V(S.tgt),S.focal,S.roll); renderer.render(scene,camera); needRender=true; // 움직임 미리보기 중이어도 멈춘 컷을 찍는다
+  const cv=document.createElement('canvas'); cv.width=320; cv.height=180; const x=cv.getContext('2d');
+  x.fillStyle='#1A1918'; x.fillRect(0,0,320,180);
+  const sw=gl.width, sh=gl.height, sc=Math.min(320/sw,180/sh), dw=sw*sc, dh=sh*sc;
+  x.drawImage(gl,(320-dw)/2,(180-dh)/2,dw,dh);
+  if (hidden) renderer.setSize(size.x, size.y, false);
+  return cv.toDataURL('image/jpeg',0.8);
+}
+function addCut(memo){
+  const n = cuts.length? Math.max(...cuts.map(c=>c.n))+1 : 1;
+  const L=labels(); cuts.push({n, memo:memo||'', code:stateCode(), ko:L.ko, short:`${cls&&cls.shot&&byK(SHOTS,cls.shot)?byK(SHOTS,cls.shot).sk:'—'} · ${byK(ANGLES,cls.angle).ko}`, prompt:L.prompt, thumb:thumb()});
+  curCut=n; dirtySinceLoad=false; renderCuts(); refreshUI(); save(); return n;
+}
+function overwriteCut(n){ const c=cuts.find(c=>c.n===n); if(!c) return; const L=labels(); Object.assign(c,{code:stateCode(),ko:L.ko,short:`${cls&&cls.shot&&byK(SHOTS,cls.shot)?byK(SHOTS,cls.shot).sk:'—'} · ${byK(ANGLES,cls.angle).ko}`,prompt:L.prompt,thumb:thumb()}); dirtySinceLoad=false; renderCuts(); refreshUI(); save(); }
+function loadCut(n){ const c=cuts.find(c=>c.n===n); if(!c) return false; curCut=n; loadCode(c.code); renderCuts(); return true; }
+function renderCuts(){
+  const el=$('cuts'); el.innerHTML='';
+  if (!cuts.length){ el.innerHTML='<div class="empty">마음에 드는 화면에서 「＋ 컷 담기」를 누르면 1번, 2번… 으로 쌓여요. 채팅에 "3번 컷으로"라고 하면 돼요.</div>'; return; }
+  cuts.forEach(c=>{
+    const d=document.createElement('div'); d.className='cut'+(c.n===curCut?' on':'');
+    d.innerHTML=`<img alt="${c.n}번 컷" src="${c.thumb}"><span class="no">${c.n}</span><button class="x" type="button" aria-label="${c.n}번 컷 지우기">×</button><div class="t" title="${c.ko}">${c.short}</div><input id="memo${c.n}" placeholder="메모 (예: 카페 입장)" value="${(c.memo||'').replace(/"/g,'&quot;')}">`;
+    d.querySelector('img').onclick=()=>loadCut(c.n);
+    d.querySelector('.x').onclick=()=>{ cuts=cuts.filter(x=>x.n!==c.n); if (curCut===c.n) curCut=null; renderCuts(); refreshUI(); save(); };
+    d.querySelector('input').oninput=e=>{ c.memo=e.target.value; save(); };
+    el.appendChild(d);
+  });
+}
+function cutsText(){ return cuts.map(c=>`${c.n}번 컷${c.memo?` (${c.memo})`:''}: ${c.ko}\n   EN: ${c.prompt}\n   코드: ${c.code}`).join('\n'); }
+
+/* ---------- 복사·저장 ---------- */
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on'); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('on'),1800); }
+function copyText(t, ok){
+  const fallback=()=>{ const ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); let r=false; try{ r=document.execCommand('copy'); }catch(e){} ta.remove(); toast(r?ok:'복사가 막혔어요. 영어 주문 칸에서 직접 복사해 주세요'); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(()=>toast(ok)).catch(fallback); else fallback();
+}
+function makeImage(opt){
+  opt=opt||{}; const a=aspectNum(); const W = a>=1?1600:1080, H=Math.round(W/a);
+  const pr=renderer.getPixelRatio(), size=renderer.getSize(new THREE.Vector2());
+  renderer.setPixelRatio(1); renderer.setSize(W,H,false); setCam(V(S.cam),V(S.tgt),S.focal,S.roll); renderer.render(scene,camera);
+  const withMaps = opt.maps!=null?opt.maps:S.mapsInImg;
+  const mapH = withMaps? Math.round(W*0.30):0, enH = withMaps? 120:0;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H+mapH+enH; const x=cv.getContext('2d');
+  x.fillStyle='#FFFFFF'; x.fillRect(0,0,cv.width,cv.height);
+  x.drawImage(gl,0,0,W,H);
+  renderer.setPixelRatio(pr); renderer.setSize(size.x,size.y,false); needRender=true;
+  const L=labels();
+  if (S.tag){ const g=x.createLinearGradient(0,H-170,0,H); g.addColorStop(0,'rgba(10,10,10,0)'); g.addColorStop(1,'rgba(10,10,10,.78)'); x.fillStyle=g; x.fillRect(0,H-170,W,170);
+    x.fillStyle='#fff'; x.font=`800 ${Math.round(W*0.026)}px Pretendard, "Noto Sans KR", sans-serif`; x.fillText(L.ko, 28, H-52);
+    x.font=`500 ${Math.round(W*0.014)}px Pretendard, "Noto Sans KR", sans-serif`; x.fillStyle='#E2DFD9'; x.fillText(L.en, 28, H-22); }
+  if (withMaps){
+    const tc=document.createElement('canvas'); tc.width=Math.round(W/2-30); tc.height=mapH-20; drawTop(tc,{img:1});
+    const sc=document.createElement('canvas'); sc.width=Math.round(W/2-30); sc.height=mapH-20; drawSide(sc,{img:1});
+    x.fillStyle='#F1EFEC'; x.fillRect(0,H,W,mapH+enH);
+    x.drawImage(tc,20,H+10); x.drawImage(sc,W/2+10,H+10);
+    x.fillStyle='#555'; x.font=`700 ${Math.round(W*0.012)}px Pretendard, "Noto Sans KR", sans-serif`; x.fillText('탑뷰',30,H+34); x.fillText('사이드뷰',W/2+20,H+34);
+    x.fillStyle='#222'; x.font=`500 ${Math.round(W*0.0115)}px Consolas, monospace`;
+    const words=('PROMPT  '+L.prompt).split(' '); let line='', y=H+mapH+30; const maxW=W-60;
+    words.forEach(wd=>{ const t=line?line+' '+wd:wd; if (x.measureText(t).width>maxW){ x.fillText(line,30,y); y+=Math.round(W*0.017); line=wd; } else line=t; }); if (line) x.fillText(line,30,y);
+  }
+  drawMaps();
+  return cv;
+}
+
+/* ---------- 버튼 연결 ---------- */
+$('bCopy').onclick=()=>copyText(orderText(curCut!=null&&!dirtySinceLoad?curCut:null),'주문을 복사했어요. 채팅에 붙여 주세요');
+$('bEn').onclick=()=>copyText(labels().prompt,'영어 주문을 복사했어요');
+$('bAdd').onclick=()=>{ const n=addCut(); toast(`${n}번 컷으로 담았어요`); };
+$('bOver').onclick=()=>{ const n=curCut; overwriteCut(n); toast(`${n}번 컷을 바꿨어요`); };
+$('bCutsCopy').onclick=()=>{ if(!cuts.length) return toast('담은 컷이 없어요'); copyText(cutsText(),`컷 ${cuts.length}개를 복사했어요`); };
+$('bCutsClear').onclick=()=>{ if(!cuts.length) return; if ($('bCutsClear').dataset.arm){ cuts=[]; curCut=null; renderCuts(); refreshUI(); save(); $('bCutsClear').textContent='비우기'; delete $('bCutsClear').dataset.arm; toast('컷 목록을 비웠어요'); } else { $('bCutsClear').dataset.arm='1'; $('bCutsClear').textContent='한 번 더 누르면 비워요'; setTimeout(()=>{ $('bCutsClear').textContent='비우기'; delete $('bCutsClear').dataset.arm; },2500); } };
+/* 그림 저장: 링크(claude.ai)에서는 downloads 길, 이 PC에서는 보통 내려받기 */
+let dl=null; try{ if (window.claude && typeof window.claude.use==='function') window.claude.use('downloads').then(d=>{ dl=d; }).catch(()=>{}); }catch(e){}
+$('bSave').onclick=()=>{ const cv=makeImage(); const L=labels(); const name=`앵글판_${curCut?curCut+'번_':''}${L.code.replace(/[^\w가-힣]+/g,'_')}.png`; const url=cv.toDataURL('image/png');
+  if (dl){ const bin=atob(url.split(',')[1]), u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+    dl.save({filename:name, data:u}).then(()=>toast('그림을 저장했어요')).catch(e=>{ if (e&&e.code==='declined') return; toast('여기서는 저장이 막혔어요. 그림 복사를 써 주세요'); }); return; }
+  const a=document.createElement('a'); a.download=name; a.href=url; document.body.appendChild(a); a.click(); a.remove(); toast('그림을 저장했어요'); };
+$('bImg').onclick=()=>{ const cv=makeImage(); cv.toBlob(b=>{ if (navigator.clipboard && window.ClipboardItem){ navigator.clipboard.write([new ClipboardItem({'image/png':b})]).then(()=>toast('그림을 복사했어요. 붙여 넣으면 돼요')).catch(()=>toast('그림 복사가 막혔어요. 그림 저장을 써 주세요')); } else toast('그림 복사가 안 되는 화면이에요. 그림 저장을 써 주세요'); }); };
+$('bReset').onclick=()=>{ const keep=cuts; S=DEFAULT(); curCut=null; cuts=keep; rebuildCast(); buildCastSeg(); fitView(); applySel(); toast('처음 화면으로 돌렸어요'); };
+$('bCode').onclick=()=>{ $('secCode').hidden=!$('secCode').hidden; if(!$('secCode').hidden){ $('secCode').scrollIntoView({behavior:'smooth',block:'center'}); $('iCode').focus(); } };
+$('bCodeGo').onclick=()=>{ try{ curCut=null; loadCode($('iCode').value); buildCastSeg(); fitView(); toast('코드대로 바꿨어요'); }catch(e){ toast('코드를 읽지 못했어요. AP1. 으로 시작하는지 봐 주세요'); } };
+try{ if (matchMedia('(pointer:coarse)').matches) $('hint').textContent='끌기 = 돌리기 · 두 손가락 = 가까이/멀리'; }catch(e){}
+let hintGone=false; function hideHint(){ if(hintGone) return; hintGone=true; $('hint').style.opacity='0'; }
+setTimeout(hideHint, 7000);
+
+/* ---------- AI 도우미(Claude 등)가 읽고 바꾸는 길: window.ANGLE ---------- */
+window.ANGLE = {
+  get(){ const L=labels(); return {ko:L.ko, code:L.code, prompt:L.prompt, order:orderText(curCut!=null&&!dirtySinceLoad?curCut:null), state:stateCode(), cut:(curCut!=null&&!dirtySinceLoad)?curCut:null,
+    sel:Object.assign({},S.sel), focal:S.focal, aspect:S.aspect, people:S.people, pose:S.pose, cam:S.cam, tgt:S.tgt}; },
+  set(o){ if (typeof o==='string'){ curCut=null; loadCode(o); buildCastSeg(); fitView(); return this.get(); }
+    o=o||{}; let rebuild=false;
+    if (o.people && o.people!==S.people){ S.people=o.people; S.focus=S.people===2?'both':'A'; layoutDefault(); rebuild=true; }
+    ['c1','c2','pose','lay'].forEach(k=>{ if (o[k]!=null && o[k]!==S[k]){ S[k]=o[k]; rebuild=true; if(k==='lay') layoutDefault(); } });
+    if (rebuild){ rebuildCast(); buildCastSeg(); }
+    if (o.focus) S.focus=o.focus; if (o.aspect){ S.aspect=o.aspect; fitView(); }
+    if (o.focal) S.focal=Math.max(14,Math.min(200,o.focal)); if (o.roll!=null) S.roll=o.roll;
+    if (o.move){ const m=({none:'static',fix:'static',fixed:'static'})[o.move]||o.move; if (byK(MOVES,m)) S.move=m; }
+    const ok={shot:SHOTS,angle:ANGLES,dir:DIRS}; // 모르는 이름은 무시해서 화면이 깨지지 않게
+    ['shot','angle','dir'].forEach(k=>{ const v=o[k]&&String(o[k]).toUpperCase(); if (v && byK(ok[k],v)) S.sel[k]=v; });
+    if (o.side==='L'||o.side==='R') S.sel.side=o.side;
+    if (o.ots==='ab') applyOTS(0,1); else if (o.ots==='ba') applyOTS(1,0); else applySel();
+    return this.get(); },
+  cuts(){ return cuts.map(c=>({n:c.n,memo:c.memo,ko:c.ko,prompt:c.prompt,code:c.code})); },
+  addCut(memo){ return addCut(memo); }, loadCut(n){ return loadCut(n) && this.get(); },
+  setCuts(list){ cuts=[]; (list||[]).forEach(it=>{ loadCode(it.code); addCut(it.memo); }); renderCuts(); return this.cuts(); },
+  image(o){ return makeImage(o).toDataURL('image/jpeg',(o&&o.q)||0.88); },
+  measure(){ const r=classify(); return {shot:r.shot, angle:r.angle, dir:r.dir, side:r.side, pitch:+r.pitch.toFixed(1), ots:r.ots}; }, // 버튼 이름표 말고 화면만 보고 읽은 값
+  help:'ANGLE.get() 지금 화면 · ANGLE.set({shot:"BS",angle:"LOW",dir:"Q",side:"L",focal:50}) 또는 ANGLE.set("AP1.…") · ANGLE.cuts() · ANGLE.loadCut(3) · ANGLE.addCut("메모") · ANGLE.image({maps:false})'
+};
+
+/* ---------- 시작 ---------- */
+try{ const c=JSON.parse(localStorage.getItem('otb-angle-cuts-v1')||'[]'); if (Array.isArray(c)) cuts=c; }catch(e){}
+let started=false;
+try{ const sc=localStorage.getItem('otb-angle-state-v1'); if (sc){ loadCode(sc); started=true; } }catch(e){ started=false; }
+if (!started){ layoutDefault(); rebuildCast(); }
+buildCastSeg(); renderCuts();
+new ResizeObserver(()=>{ fitView(); drawMaps(); }).observe(view);
+fitView();
+if (!started) applySel(); else changed('load');
+requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
